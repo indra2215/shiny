@@ -536,10 +536,13 @@ function closeLightbox() {
 }
 
 // ===================================================
-// Web Audio API: Background Music (stopped on Cake Page!)
+// Web Audio API: Emotional Felt-Piano & Strings Soundtrack
+// (Stops completely on /make-a-wish so only Cake Music plays)
 // ===================================================
 let soundEnabled = true;
 let audioCtx = null;
+let masterGain = null;
+let reverbInput = null;
 let songLoopTimer = null;
 let songPlaying = false;
 let songStep = 0;
@@ -554,38 +557,196 @@ function getAudioCtx() {
   if (!soundEnabled) return null;
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC) return null;
-  if (!audioCtx) audioCtx = new AC();
+  if (!audioCtx) {
+    audioCtx = new AC();
+    masterGain = audioCtx.createGain();
+    masterGain.gain.value = 0.85;
+    masterGain.connect(audioCtx.destination);
+
+    // Warm hall-style stereo echo/reverb bus for emotional bloom
+    const delayL = audioCtx.createDelay(1.0);
+    const delayR = audioCtx.createDelay(1.0);
+    delayL.delayTime.value = 0.28;
+    delayR.delayTime.value = 0.41;
+    const fbL = audioCtx.createGain();
+    const fbR = audioCtx.createGain();
+    fbL.gain.value = 0.34;
+    fbR.gain.value = 0.3;
+    const wetFilter = audioCtx.createBiquadFilter();
+    wetFilter.type = 'lowpass';
+    wetFilter.frequency.value = 1850;
+    const wetGain = audioCtx.createGain();
+    wetGain.gain.value = 0.42;
+
+    reverbInput = audioCtx.createGain();
+    reverbInput.gain.value = 1;
+    reverbInput.connect(wetFilter);
+    wetFilter.connect(delayL);
+    wetFilter.connect(delayR);
+    delayL.connect(fbL);
+    fbL.connect(delayR);
+    delayR.connect(fbR);
+    fbR.connect(delayL);
+    delayL.connect(wetGain);
+    delayR.connect(wetGain);
+    wetGain.connect(masterGain);
+  }
   if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
   return audioCtx;
 }
 
-const songChords = [
-  [196.00, 246.94, 293.66, 369.99],
-  [164.81, 196.00, 246.94, 293.66],
-  [130.81, 196.00, 246.94, 329.63],
-  [146.83, 220.00, 293.66, 392.00]
-];
-const songArp = [
-  587.33, 493.88, 739.99, 587.33,
-  493.88, 392.00, 587.33, 493.88,
-  523.25, 493.88, 659.25, 587.33,
-  587.33, 440.00, 523.25, 493.88
+// Sentimental cinematic progression: Dmaj7 -> Bm7 -> Gmaj7 -> A6sus4 (68 BPM feel)
+const emotionalMeasures = [
+  {
+    bass: 146.83, // D3
+    pad: [293.66, 369.99, 440.00, 554.37], // D4 F#4 A4 C#5
+    arp: [293.66, 440.00, 554.37, 440.00],
+    melody: [
+      { step: 0, f: 587.33, d: 2.2 }, // D5
+      { step: 2, f: 659.25, d: 1.8 }  // E5
+    ]
+  },
+  {
+    bass: 123.47, // B2
+    pad: [246.94, 293.66, 369.99, 440.00], // B3 D4 F#4 A4
+    arp: [246.94, 369.99, 440.00, 369.99],
+    melody: [
+      { step: 0, f: 739.99, d: 2.6 }, // F#5
+      { step: 3, f: 587.33, d: 1.6 }  // D5
+    ]
+  },
+  {
+    bass: 98.00, // G2
+    pad: [196.00, 293.66, 369.99, 493.88], // G3 D4 F#4 B4
+    arp: [196.00, 293.66, 369.99, 293.66],
+    melody: [
+      { step: 0, f: 659.25, d: 1.9 }, // E5
+      { step: 2, f: 587.33, d: 1.4 }, // D5
+      { step: 3, f: 554.37, d: 1.5 }  // C#5
+    ]
+  },
+  {
+    bass: 110.00, // A2
+    pad: [220.00, 293.66, 329.63, 440.00], // A3 D4 E4 A4
+    arp: [220.00, 329.63, 440.00, 329.63],
+    melody: [
+      { step: 0, f: 587.33, d: 2.1 }, // D5
+      { step: 2, f: 554.37, d: 2.6 }  // C#5
+    ]
+  },
+  // Second phrase rises tenderly
+  {
+    bass: 146.83, // D3
+    pad: [293.66, 369.99, 440.00, 554.37],
+    arp: [293.66, 440.00, 587.33, 440.00],
+    melody: [
+      { step: 0, f: 880.00, d: 2.4 }, // A5 (heart-tugging high note)
+      { step: 2, f: 739.99, d: 1.8 }  // F#5
+    ]
+  },
+  {
+    bass: 123.47, // B2
+    pad: [246.94, 293.66, 369.99, 493.88],
+    arp: [246.94, 369.99, 493.88, 369.99],
+    melody: [
+      { step: 0, f: 659.25, d: 2.0 }, // E5
+      { step: 2, f: 587.33, d: 2.2 }  // D5
+    ]
+  },
+  {
+    bass: 98.00, // G2
+    pad: [196.00, 246.94, 329.63, 392.00],
+    arp: [196.00, 293.66, 392.00, 493.88],
+    melody: [
+      { step: 0, f: 493.88, d: 1.7 }, // B4
+      { step: 2, f: 587.33, d: 2.4 }  // D5
+    ]
+  },
+  {
+    bass: 110.00, // A2
+    pad: [220.00, 277.18, 329.63, 440.00],
+    arp: [220.00, 329.63, 440.00, 554.37],
+    melody: [
+      { step: 0, f: 659.25, d: 1.8 }, // E5
+      { step: 2, f: 554.37, d: 2.8 }  // C#5 resolves softly to D5
+    ]
+  }
 ];
 
-function playSoftNote(freq, dur, vol, type = 'sine', startOffset = 0) {
+function playFeltPiano(freq, dur, vol, offset = 0) {
   const ctx = getAudioCtx();
   if (!ctx || isCakePage()) return;
-  const t = ctx.currentTime + startOffset;
-  const osc = ctx.createOscillator();
+  const t = ctx.currentTime + offset;
+
+  const osc1 = ctx.createOscillator();
+  const osc2 = ctx.createOscillator();
+  const filter = ctx.createBiquadFilter();
   const gain = ctx.createGain();
-  osc.type = type;
-  osc.frequency.setValueAtTime(freq, t);
+
+  osc1.type = 'triangle';
+  osc2.type = 'sine';
+  osc1.frequency.setValueAtTime(freq, t);
+  osc2.frequency.setValueAtTime(freq * 2, t);
+
+  const hGain = ctx.createGain();
+  hGain.gain.value = 0.22;
+
+  filter.type = 'lowpass';
+  filter.frequency.setValueAtTime(1600, t);
+  filter.frequency.exponentialRampToValueAtTime(520, t + dur);
+
   gain.gain.setValueAtTime(0.0001, t);
-  gain.gain.linearRampToValueAtTime(vol, t + 0.04);
-  gain.gain.exponentialRampToValueAtTime(0.0005, t + dur);
-  osc.connect(gain).connect(ctx.destination);
-  osc.start(t);
-  osc.stop(t + dur + 0.05);
+  gain.gain.linearRampToValueAtTime(vol, t + 0.025);
+  gain.gain.exponentialRampToValueAtTime(vol * 0.42, t + Math.min(0.45, dur * 0.45));
+  gain.gain.exponentialRampToValueAtTime(0.0004, t + dur);
+
+  osc1.connect(filter);
+  osc2.connect(hGain).connect(filter);
+  filter.connect(gain);
+  gain.connect(masterGain);
+  if (reverbInput) gain.connect(reverbInput);
+
+  osc1.start(t);
+  osc2.start(t);
+  osc1.stop(t + dur + 0.08);
+  osc2.stop(t + dur + 0.08);
+}
+
+function playWarmString(freq, dur, vol, offset = 0) {
+  const ctx = getAudioCtx();
+  if (!ctx || isCakePage()) return;
+  const t = ctx.currentTime + offset;
+
+  const osc1 = ctx.createOscillator();
+  const osc2 = ctx.createOscillator();
+  const filter = ctx.createBiquadFilter();
+  const gain = ctx.createGain();
+
+  osc1.type = 'sawtooth';
+  osc2.type = 'triangle';
+  osc1.frequency.setValueAtTime(freq, t);
+  osc2.frequency.setValueAtTime(freq * 1.003, t); // gentle string chorus detune
+
+  filter.type = 'lowpass';
+  filter.frequency.setValueAtTime(420, t);
+  filter.frequency.linearRampToValueAtTime(920, t + dur * 0.45);
+  filter.frequency.linearRampToValueAtTime(380, t + dur);
+
+  gain.gain.setValueAtTime(0.0001, t);
+  gain.gain.linearRampToValueAtTime(vol, t + dur * 0.3);
+  gain.gain.linearRampToValueAtTime(vol * 0.72, t + dur * 0.75);
+  gain.gain.exponentialRampToValueAtTime(0.0003, t + dur);
+
+  osc1.connect(filter);
+  osc2.connect(filter);
+  filter.connect(gain);
+  gain.connect(masterGain);
+  if (reverbInput) gain.connect(reverbInput);
+
+  osc1.start(t);
+  osc2.start(t);
+  osc1.stop(t + dur + 0.12);
+  osc2.stop(t + dur + 0.12);
 }
 
 function tickSong() {
@@ -595,13 +756,29 @@ function tickSong() {
   }
   const ctx = getAudioCtx();
   if (!ctx) return;
-  if (songStep % 4 === 0) {
-    const chord = songChords[(songStep / 4) % songChords.length];
-    chord.forEach((f, i) => playSoftNote(f, 2.7, 0.022, 'sine', i * 0.05));
+
+  const beatSec = 0.88; // slow, heartfelt ~68 BPM
+  const measureIdx = Math.floor(songStep / 4) % emotionalMeasures.length;
+  const subStep = songStep % 4;
+  const m = emotionalMeasures[measureIdx];
+
+  // Swelling warm strings + deep piano bass at the start of each bar
+  if (subStep === 0) {
+    playFeltPiano(m.bass, beatSec * 4.4, 0.085);
+    m.pad.forEach((f, i) => playWarmString(f, beatSec * 4.6, 0.015, i * 0.08));
   }
-  const melodyFreq = songArp[songStep % songArp.length];
-  playSoftNote(melodyFreq, 1.35, 0.036, 'triangle', 0);
-  playSoftNote(melodyFreq * 2, 0.7, 0.01, 'sine', 0.02);
+
+  // Gentle broken felt-piano accompaniment
+  playFeltPiano(m.arp[subStep], beatSec * 2.2, 0.042, 0.02);
+
+  // Singing emotional lead melody
+  m.melody.forEach(n => {
+    if (n.step === subStep) {
+      playFeltPiano(n.f, beatSec * n.d, 0.075, 0.04);
+      playWarmString(n.f, beatSec * n.d * 0.95, 0.013, 0.06);
+    }
+  });
+
   songStep++;
 }
 
@@ -611,7 +788,7 @@ function startAmbientSong() {
   if (!ctx) return;
   songPlaying = true;
   tickSong();
-  songLoopTimer = setInterval(tickSong, 620);
+  songLoopTimer = setInterval(tickSong, 880);
   updateMusicPill();
 }
 
@@ -636,7 +813,7 @@ function ensureMusicPill() {
     pill.id = 'musicPill';
     pill.type = 'button';
     pill.className = 'music-pill';
-    pill.setAttribute('aria-label', 'Toggle background music');
+    pill.setAttribute('aria-label', 'Toggle emotional background music');
     pill.onclick = () => {
       if (songPlaying) {
         soundEnabled = false;
