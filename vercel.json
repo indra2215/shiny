@@ -1,0 +1,19 @@
+{
+  "rewrites": [
+    {
+      "source": "/((?!photos/|style\\.css$|app\\.js$|photos\\.js$|favicon\\.ico$).*)",
+      "destination": "/index.html"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/photos/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    }
+  ]
+}
